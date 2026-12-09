@@ -389,7 +389,7 @@ def evaluation(actor=Depends(who)):
         )
         tests = DATA / "checks.json"
         if not tests.exists():
-            tests = Path(__file__).resolve().parent / "checks.json"
+            tests = Path(__file__).resolve().parents[1] / "data" / "checks.json"
         return dict(
             **json.loads((DATA / "experiment.json").read_text()),
             pair_precision=correct / predicted if predicted else None,

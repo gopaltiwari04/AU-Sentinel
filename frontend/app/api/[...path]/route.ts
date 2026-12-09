@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleDemoApi } from "./demo";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,22 +25,16 @@ function resolveBackendOrigin(): string {
   return raw.trim().replace(/\/+$/, "");
 }
 
-async function proxy(
+async function handler(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ) {
+  const { path } = await context.params;
   const origin = resolveBackendOrigin();
   if (!origin) {
-    return NextResponse.json(
-      {
-        detail:
-          "Hosted API origin is not configured. Set API_INTERNAL_URL in Vercel Environment Variables to your FastAPI service URL and redeploy.",
-      },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
+    return handleDemoApi(req, path);
   }
 
-  const { path } = await context.params;
   const target = `${origin}/api/${path.map(encodeURIComponent).join("/")}${req.nextUrl.search}`;
 
   const headers = new Headers();
@@ -99,10 +94,10 @@ async function proxy(
   });
 }
 
-export const GET = proxy;
-export const POST = proxy;
-export const PUT = proxy;
-export const PATCH = proxy;
-export const DELETE = proxy;
-export const HEAD = proxy;
-export const OPTIONS = proxy;
+export const GET = handler;
+export const POST = handler;
+export const PUT = handler;
+export const PATCH = handler;
+export const DELETE = handler;
+export const HEAD = handler;
+export const OPTIONS = handler;

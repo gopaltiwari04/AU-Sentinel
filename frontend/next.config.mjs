@@ -4,6 +4,9 @@ const apiOrigin = (process.env.API_INTERNAL_URL || "")
 
 export default {
   output: process.env.VERCEL ? undefined : "standalone",
+  outputFileTracingIncludes: {
+    "/api/[...path]": ["./data/demo-snapshot.json.gz"],
+  },
   async rewrites() {
     if (apiOrigin) {
       return {
