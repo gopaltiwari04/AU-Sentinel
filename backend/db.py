@@ -1,6 +1,7 @@
 """Relational source of truth for the synthetic ledger and review workflow."""
 
 import os
+import tempfile
 from pathlib import Path
 from sqlalchemy import (
     create_engine,
@@ -15,7 +16,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.pool import NullPool
 
-DATA = Path(os.getenv("SENTINEL_DATA", Path(__file__).resolve().parents[1] / "data"))
+_BASE_DIR = Path(__file__).resolve().parent
+if os.getenv("SENTINEL_DATA"):
+    DATA = Path(os.environ["SENTINEL_DATA"])
+elif os.getenv("VERCEL"):
+    DATA = Path(tempfile.gettempdir()) / "au-sentinel"
+else:
+    DATA = _BASE_DIR.parent / "data"
 DATA.mkdir(parents=True, exist_ok=True)
 url = os.getenv("DATABASE_URL", "sqlite:///" + (DATA / "sentinel.db").as_posix())
 engine = create_engine(url, poolclass=NullPool)

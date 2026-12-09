@@ -7,13 +7,6 @@ import math
 from collections import Counter, deque
 import numpy as np
 import networkx as nx
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    average_precision_score,
-    confusion_matrix,
-    precision_recall_curve,
-    precision_recall_fscore_support,
-)
 from xgboost import XGBClassifier, DMatrix
 from .db import DATA, accounts, engine, meta, tx
 
@@ -105,6 +98,14 @@ def generate():
 
 
 def fit(rows, X):
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import (
+        average_precision_score,
+        confusion_matrix,
+        precision_recall_curve,
+        precision_recall_fscore_support,
+    )
+
     np.save(DATA / "features.npy", X)
     y = np.array([r["truth"] for r in rows])
     a, b = 63000, 78750
@@ -172,10 +173,32 @@ def seed():
             "shap.npy",
             "synthetic-transactions.csv.gz",
         )
-        if ready and all((DATA / name).exists() for name in required):
+        has_artifacts = all((DATA / name).exists() for name in required)
+        if ready and has_artifacts:
             return
-    rows, X = generate()
-    fit(rows, X)
+    if has_artifacts:
+        with gzip.open(
+            DATA / "synthetic-transactions.csv.gz", "rt", encoding="utf8"
+        ) as source:
+            rows = [
+                dict(
+                    id=int(r["id"]),
+                    src=int(r["src"]),
+                    dst=int(r["dst"]),
+                    ts=int(r["ts"]),
+                    paise=int(r["paise"]),
+                    rail=r["rail"],
+                    truth=int(r["truth"]),
+                    ring=int(r["ring"]),
+                    signal=r["signal"],
+                    score=float(r["score"]),
+                    flag=int(r["flag"]),
+                )
+                for r in csv.DictReader(source)
+            ]
+    else:
+        rows, X = generate()
+        fit(rows, X)
     cities = [
         "Jaipur",
         "Mumbai",
@@ -202,12 +225,17 @@ def seed():
             )
             for pos in range(0, N, 5000):
                 con.execute(tx.insert(), rows[pos : pos + 5000])
-    with gzip.open(
-        DATA / "synthetic-transactions.csv.gz", "wt", newline="", encoding="utf8"
-    ) as out:
-        writer = csv.DictWriter(out, fieldnames=rows[0].keys())
-        writer.writeheader()
-        writer.writerows(rows)
+    if not has_artifacts:
+        with gzip.open(
+            DATA / "synthetic-transactions.csv.gz",
+            "wt",
+            newline="",
+            encoding="utf8",
+            compresslevel=1,
+        ) as out:
+            writer = csv.DictWriter(out, fieldnames=rows[0].keys())
+            writer.writeheader()
+            writer.writerows(rows)
 
 
 if __name__ == "__main__":

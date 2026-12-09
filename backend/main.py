@@ -1,6 +1,17 @@
+if not __package__:
+    import sys
+    import types
+    from pathlib import Path
+
+    _pkg = types.ModuleType("backend")
+    _pkg.__path__ = [str(Path(__file__).resolve().parent)]
+    sys.modules["backend"] = _pkg
+    __package__ = "backend"
+
 import asyncio, hashlib, json, os, time
 from collections import Counter
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, Depends, HTTPException, Request, Response, Query
 from pydantic import BaseModel, Field, ConfigDict
@@ -18,10 +29,25 @@ from .investigation import (
     tx_record,
     explanation,
 )
-from .governance import DEMO, lock, login, record, verify
+from .governance import DEMO, lock, login, record, session_actor, verify
 from .copilot import ask
 from .projection import replicate, publish
 from .topology import neighborhood
+
+_booted = False
+
+
+def ensure_ready():
+    global _booted
+    if _booted:
+        return
+    with lock:
+        if _booted:
+            return
+        seed()
+        with engine.begin() as con:
+            initialize(con)
+        _booted = True
 
 
 async def worker():
@@ -39,9 +65,10 @@ async def worker():
 
 @asynccontextmanager
 async def lifespan(app):
-    seed()
-    with lock, engine.begin() as con:
-        initialize(con)
+    ensure_ready()
+    if os.getenv("VERCEL"):
+        yield
+        return
     graph_job = asyncio.create_task(replicate()) if os.getenv("NEO4J_URI") else None
     job = asyncio.create_task(worker())
     yield
@@ -63,6 +90,8 @@ async def controls(req, call):
         from fastapi.responses import JSONResponse
 
         return JSONResponse({"detail": "Expected same-origin console request"}, 403)
+    if not _booted and req.url.path != "/api/environment":
+        await asyncio.to_thread(ensure_ready)
     res = await call(req)
     res.headers.update(
         {
@@ -99,13 +128,8 @@ class Question(Strict):
 
 
 def who(req: Request):
-    digest = hashlib.sha256(req.cookies.get("sentinel", "").encode()).hexdigest()
     with engine.connect() as con:
-        actor = con.scalar(
-            select(sessions.c.actor).where(
-                sessions.c.digest == digest, sessions.c.expires > time.time()
-            )
-        )
+        actor = session_actor(con, req.cookies.get("sentinel", ""))
     if not actor:
         raise HTTPException(401, "Sign in to the investigation console")
     return actor
@@ -186,6 +210,9 @@ def live(con, cur, limit, flagged=False):
 
 @app.get("/api/dashboard")
 def dashboard(actor=Depends(who)):
+    if os.getenv("VERCEL"):
+        with lock, engine.begin() as con:
+            advance(con)
     with lock, engine.connect() as con:
         s = snapshot(con)
         q = queue(con, s)
@@ -361,6 +388,8 @@ def evaluation(actor=Depends(who)):
             )
         )
         tests = DATA / "checks.json"
+        if not tests.exists():
+            tests = Path(__file__).resolve().parent / "checks.json"
         return dict(
             **json.loads((DATA / "experiment.json").read_text()),
             pair_precision=correct / predicted if predicted else None,

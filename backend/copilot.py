@@ -1,6 +1,7 @@
 """Scoped retrieval and constrained generation. Models select evidence, never author ledger facts."""
 
 import os, re
+from pathlib import Path
 from .generation import lead_sentence
 import httpx
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
@@ -191,7 +192,15 @@ def ask(question, c):
                 return empty
             pool = [pool[i] for i in chosen]
             mode = "LLM · cited evidence"
-        elif os.getenv("LOCAL_GENERATION", "1") == "1":
+        elif (
+            os.getenv("LOCAL_GENERATION", "1") == "1"
+            and (
+                Path(__file__).resolve().parents[1]
+                / "models"
+                / "flan-t5-small-int8"
+                / "model.bin"
+            ).exists()
+        ):
             pick = lead_sentence(question, [d[3] for d in pool])
             pool = [pool[pick]] + pool[:pick] + pool[pick + 1 :]
             mode = "FLAN-T5 · constrained summary"
