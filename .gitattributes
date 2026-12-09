@@ -1,0 +1,8 @@
+*.ubj binary
+*.npy binary
+*.gz binary
+*.bin binary
+*.model binary
+*.png binary
+
+

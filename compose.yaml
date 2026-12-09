@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sentinel
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U sentinel]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  graph:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Copy .env.example to .env}
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes: [graph:/data]
+  redis:
+    image: redis:7-alpine
+  api:
+    build: {context: ., dockerfile: backend/Dockerfile}
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://sentinel:${POSTGRES_PASSWORD}@postgres/sentinel
+      REDIS_URL: redis://redis:6379/0
+      NEO4J_URI: bolt://graph:7687
+      LOCAL_GENERATION: "1"
+    depends_on:
+      postgres: {condition: service_healthy}
+    volumes: [artifacts:/app/data]
+    ports: ["127.0.0.1:8101:8100"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8100/api/environment')"]
+      interval: 10s
+      timeout: 4s
+      retries: 50
+  web:
+    build: ./frontend
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["127.0.0.1:3001:3000"]
+volumes:
+  pg:
+  graph:
+  artifacts:
+

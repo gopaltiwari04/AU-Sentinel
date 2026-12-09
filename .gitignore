@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+.next/
+data/*.db*
+.env
+*.log
+frontend/tsconfig.tsbuildinfo
+data/.audit-key
+.ruff_cache/

@@ -1,0 +1,9 @@
+**
+!backend
+!backend/**
+!data
+!data/checks.json
+**/__pycache__
+
+!models
+!models/**

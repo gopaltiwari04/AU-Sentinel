@@ -1,0 +1,9 @@
+# Optional loopback bindings for running the Python API natively against Compose databases.
+services:
+  postgres:
+    ports: ["127.0.0.1:55432:5432"]
+  graph:
+    ports: ["127.0.0.1:17687:7687"]
+  redis:
+    ports: ["127.0.0.1:16379:6379"]
+
